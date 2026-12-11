@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/assets/logo.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="BriefReady – AI-Powered Project Requirement Analyzer" />
+    <script>
+      // Apply the saved theme before React/CSS paint to avoid a light/dark flash.
+      // Reuses the same storage key and `.dark` class convention as ThemeContext.
+      (function () {
+        var key = 'briefready-theme';
+        var theme = 'light';
+        try {
+          var stored = window.localStorage.getItem(key);
+          theme =
+            stored === 'dark' || stored === 'light'
+              ? stored
+              : window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+        } catch (err) {
+          theme =
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+        }
+        var root = document.documentElement;
+        if (theme === 'dark') root.classList.add('dark');
+        root.setAttribute('data-theme', theme);
+        root.style.colorScheme = theme;
+        try {
+          window.localStorage.setItem(key, theme);
+        } catch (err) {
+          /* storage unavailable — the in-memory theme still applies */
+        }
+      })();
+    </script>
+    <title>BriefReady – Project Requirement Analyzer</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

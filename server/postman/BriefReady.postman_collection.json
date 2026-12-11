@@ -1,0 +1,786 @@
+{
+  "info": {
+    "name": "BriefReady API",
+    "description": "Postman collection for testing the BriefReady backend API. Requires MongoDB running with MONGODB_URI set in server/.env.\n\nBase URL variable: baseUrl = http://localhost:5001\n\nTesting order:\n1. Health Check\n2. Create Analysis (saves analysisId for subsequent requests)\n3. Get All Analyses\n4. Get Analysis by ID\n5. Update Analysis\n6. Delete Analysis\n7. Negative tests",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_variable_scope": "collection"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5001",
+      "type": "string"
+    },
+    {
+      "key": "analysisId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "description": "Verify the backend is running and MongoDB is connected.\n\nExpected: 200 OK with { status: 'ok', service: 'briefready-server', database: 'connected' }",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "health"
+          ]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('Response has status field', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.status).to.be.oneOf(['ok', 'degraded']);",
+              "});",
+              "pm.test('Response has service field', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.service).to.eql('briefready-server');",
+              "});",
+              "pm.test('Response has database field', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data).to.have.property('database');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create Analysis",
+      "description": "Submit a project request for analysis.\n\nExpected: 201 Created with the analysis object including id.\n\nThis test saves the returned analysis ID into the {{analysisId}} collection variable.",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"projectRequest\": \"I need a modern website for my business as soon as possible. It should look professional and have a contact form.\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/analysis",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "analysis"
+          ]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 201', function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "pm.test('Response is successful', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.success).to.be.true;",
+              "});",
+              "pm.test('Response has data field', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data).to.have.property('data');",
+              "});",
+              "pm.test('Analysis has id', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.data).to.have.property('id');",
+              "});",
+              "pm.test('Analysis has request field', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.data).to.have.property('request');",
+              "});",
+              "pm.test('Analysis has summary field', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.data).to.have.property('summary');",
+              "});",
+              "pm.test('Save analysisId for subsequent requests', function () {",
+              "    var data = pm.response.json();",
+              "    if (data.data && data.data._id) {",
+              "        pm.collectionVariables.set('analysisId', data.data._id);",
+              "        console.log('Saved analysisId:', data.data._id);",
+              "    }",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get All Analyses",
+      "description": "Retrieve all saved analyses, newest first.\n\nExpected: 200 OK with a list of analyses.",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/analyses",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "analyses"
+          ]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('Response is successful', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.success).to.be.true;",
+              "});",
+              "pm.test('Response has data field', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data).to.have.property('data');",
+              "});",
+              "pm.test('Data has items array', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.data.items).to.be.an('array');",
+              "});",
+              "pm.test('Data has pagination fields', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.data).to.have.property('total');",
+              "    pm.expect(data.data).to.have.property('page');",
+              "    pm.expect(data.data).to.have.property('limit');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get Analysis by ID",
+      "description": "Retrieve a single analysis by its ID.\n\nExpected: 200 OK with the full analysis object.\n\nRequires {{analysisId}} to be set from the Create Analysis request.",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/analyses/{{analysisId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "analyses",
+            "{{analysisId}}"
+          ]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('Response is successful', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.success).to.be.true;",
+              "});",
+              "pm.test('Response has data field', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data).to.have.property('data');",
+              "});",
+              "pm.test('Analysis has id', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.data).to.have.property('_id');",
+              "});",
+              "pm.test('Analysis has request field', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.data).to.have.property('request');",
+              "});",
+              "pm.test('Analysis ID matches requested ID', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.data._id).to.eql(pm.collectionVariables.get('analysisId'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Update Analysis",
+      "description": "Update editable fields (questions, briefEditor) of an analysis.\n\nExpected: 200 OK with the updated analysis object.\n\nRequires {{analysisId}} to be set from the Create Analysis request.",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"questions\": [\n    {\n      \"id\": \"q-custom-1\",\n      \"question\": \"What is the preferred color scheme?\",\n      \"priority\": \"High\",\n      \"relatedRequirement\": \"Visual design\",\n      \"sourceItemId\": \"q-custom-1\",\n      \"sourceType\": \"manual\",\n      \"evidence\": \"\",\n      \"why\": \"Client needs to confirm branding preferences.\"\n    }\n  ]\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/analyses/{{analysisId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "analyses",
+            "{{analysisId}}"
+          ]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('Response is successful', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.success).to.be.true;",
+              "});",
+              "pm.test('Response has data field', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data).to.have.property('data');",
+              "});",
+              "pm.test('Updated questions array exists', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.data).to.have.property('questions');",
+              "    pm.expect(data.data.questions).to.be.an('array');",
+              "});",
+              "pm.test('Custom question was added', function () {",
+              "    var data = pm.response.json();",
+              "    var custom = data.data.questions.find(function(q) { return q.id === 'q-custom-1'; });",
+              "    pm.expect(custom).to.not.be.undefined;",
+              "    pm.expect(custom.question).to.eql('What is the preferred color scheme?');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Delete Analysis",
+      "description": "Delete an analysis by its ID.\n\nExpected: 200 OK with success message.\n\nRequires {{analysisId}} to be set from the Create Analysis request.\n\nAfter this test, the analysisId will no longer resolve.",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/analyses/{{analysisId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "analyses",
+            "{{analysisId}}"
+          ]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('Response is successful', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.success).to.be.true;",
+              "});",
+              "pm.test('Response has success message', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.message).to.include('deleted');",
+              "});",
+              "pm.test('Clear analysisId after deletion', function () {",
+              "    pm.collectionVariables.set('analysisId', '');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Negative: Create Analysis - Missing projectRequest",
+      "description": "Attempt to create an analysis without projectRequest.\n\nExpected: 400 Bad Request with validation error.",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/analysis",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "analysis"
+          ]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 400', function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test('Response is not successful', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.success).to.be.false;",
+              "});",
+              "pm.test('Response has error code', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.error).to.have.property('code');",
+              "});",
+              "pm.test('Error code is VALIDATION_ERROR', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.error.code).to.eql('VALIDATION_ERROR');",
+              "});",
+              "pm.test(\"Expected HTTP status\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"Response is valid JSON\", function () {",
+              "    pm.response.to.be.json;",
+              "});",
+              "pm.test(\"API returns failure\", function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.success).to.eql(false);",
+              "});",
+              "pm.test(\"Error object is structured\", function () {",
+              "    const response = pm.response.json();",
+              "",
+              "    pm.expect(response).to.have.property(\"error\");",
+              "    pm.expect(response.error).to.be.an(\"object\");",
+              "    pm.expect(response.error.message).to.be.a(\"string\").and.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Negative: Create Analysis - Too Short",
+      "description": "Attempt to create an analysis with a request shorter than 20 characters.\n\nExpected: 400 Bad Request with validation error.",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"projectRequest\": \"Too short\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/analysis",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "analysis"
+          ]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 400', function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test('Response is not successful', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.success).to.be.false;",
+              "});",
+              "pm.test('Error code is VALIDATION_ERROR', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.error.code).to.eql('VALIDATION_ERROR');",
+              "});",
+              "pm.test(\"Expected HTTP status\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"Response is valid JSON\", function () {",
+              "    pm.response.to.be.json;",
+              "});",
+              "pm.test(\"API returns failure\", function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.success).to.eql(false);",
+              "});",
+              "pm.test(\"Error object is structured\", function () {",
+              "    const response = pm.response.json();",
+              "",
+              "    pm.expect(response).to.have.property(\"error\");",
+              "    pm.expect(response.error).to.be.an(\"object\");",
+              "    pm.expect(response.error.message).to.be.a(\"string\").and.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Negative: Get Analysis - Invalid ID Format",
+      "description": "Attempt to get an analysis with an invalid MongoDB ObjectId.\n\nExpected: 400 Bad Request with validation error.",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/analyses/invalid-id",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "analyses",
+            "invalid-id"
+          ]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 400', function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test('Error code is VALIDATION_ERROR', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.error.code).to.eql('VALIDATION_ERROR');",
+              "});",
+              "pm.test(\"Expected HTTP status\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"Response is valid JSON\", function () {",
+              "    pm.response.to.be.json;",
+              "});",
+              "pm.test(\"API returns failure\", function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.success).to.eql(false);",
+              "});",
+              "pm.test(\"Error object is structured\", function () {",
+              "    const response = pm.response.json();",
+              "",
+              "    pm.expect(response).to.have.property(\"error\");",
+              "    pm.expect(response.error).to.be.an(\"object\");",
+              "    pm.expect(response.error.message).to.be.a(\"string\").and.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Negative: Get Analysis - Nonexistent ID",
+      "description": "Attempt to get an analysis with a valid but nonexistent ObjectId.\n\nExpected: 404 Not Found.",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/analyses/000000000000000000000000",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "analyses",
+            "000000000000000000000000"
+          ]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 404', function () {",
+              "    pm.response.to.have.status(404);",
+              "});",
+              "pm.test('Error code is NOT_FOUND', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.error.code).to.eql('NOT_FOUND');",
+              "});",
+              "pm.test(\"Expected HTTP status\", function () {",
+              "    pm.response.to.have.status(404);",
+              "});",
+              "pm.test(\"Response is valid JSON\", function () {",
+              "    pm.response.to.be.json;",
+              "});",
+              "pm.test(\"API returns failure\", function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.success).to.eql(false);",
+              "});",
+              "pm.test(\"Error object is structured\", function () {",
+              "    const response = pm.response.json();",
+              "",
+              "    pm.expect(response).to.have.property(\"error\");",
+              "    pm.expect(response.error).to.be.an(\"object\");",
+              "    pm.expect(response.error.message).to.be.a(\"string\").and.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Negative: Update Analysis - Invalid Payload",
+      "description": "Attempt to update an analysis with an invalid (non-object) payload.\n\nExpected: 400 Bad Request with validation error.",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"invalidField\": \"should be rejected\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/analyses/000000000000000000000001",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "analyses",
+            "000000000000000000000001"
+          ]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 400 or 404', function () {",
+              "    var code = pm.response.code;",
+              "    pm.expect(code).to.be.oneOf([400, 404]);",
+              "});",
+              "pm.test(\"Expected HTTP status\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"Response is valid JSON\", function () {",
+              "    pm.response.to.be.json;",
+              "});",
+              "pm.test(\"API returns failure\", function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.success).to.eql(false);",
+              "});",
+              "pm.test(\"Error object is structured\", function () {",
+              "    const response = pm.response.json();",
+              "",
+              "    pm.expect(response).to.have.property(\"error\");",
+              "    pm.expect(response.error).to.be.an(\"object\");",
+              "    pm.expect(response.error.message).to.be.a(\"string\").and.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Negative: Delete Analysis - Nonexistent ID",
+      "description": "Attempt to delete an analysis with a valid but nonexistent ObjectId.\n\nExpected: 404 Not Found.",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/analyses/000000000000000000000002",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "analyses",
+            "000000000000000000000002"
+          ]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 404', function () {",
+              "    pm.response.to.have.status(404);",
+              "});",
+              "pm.test('Error code is NOT_FOUND', function () {",
+              "    var data = pm.response.json();",
+              "    pm.expect(data.error.code).to.eql('NOT_FOUND');",
+              "});",
+              "pm.test(\"Expected HTTP status\", function () {",
+              "    pm.response.to.have.status(404);",
+              "});",
+              "pm.test(\"Response is valid JSON\", function () {",
+              "    pm.response.to.be.json;",
+              "});",
+              "pm.test(\"API returns failure\", function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.success).to.eql(false);",
+              "});",
+              "pm.test(\"Error object is structured\", function () {",
+              "    const response = pm.response.json();",
+              "",
+              "    pm.expect(response).to.have.property(\"error\");",
+              "    pm.expect(response.error).to.be.an(\"object\");",
+              "    pm.expect(response.error.message).to.be.a(\"string\").and.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Invalid Route",
+      "description": "Attempt to access a non-existent route.\nExpected: 404 Not Found.",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/unknown",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "unknown"
+          ]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected HTTP status\", function () {",
+              "    pm.response.to.have.status(404);",
+              "});",
+              "pm.test(\"Response is valid JSON\", function () {",
+              "    pm.response.to.be.json;",
+              "});",
+              "pm.test(\"API returns failure\", function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.success).to.eql(false);",
+              "});",
+              "pm.test(\"Error object is structured\", function () {",
+              "    const response = pm.response.json();",
+              "",
+              "    pm.expect(response).to.have.property(\"error\");",
+              "    pm.expect(response.error).to.be.an(\"object\");",
+              "    pm.expect(response.error.message).to.be.a(\"string\").and.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

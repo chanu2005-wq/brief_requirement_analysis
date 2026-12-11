@@ -1,0 +1,13 @@
+node_modules
+.env
+.env.*
+!.env.example
+.env.local
+*.log
+dist
+build
+.DS_Store
+
+# Local tooling configuration (may contain API keys)
+opencode.json
+opencode.json.*

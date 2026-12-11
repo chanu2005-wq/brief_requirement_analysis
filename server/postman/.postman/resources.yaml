@@ -1,0 +1,7 @@
+# Use this workspace to collaborate
+workspace:
+  id: 1eb9f514-4300-4fa3-8a46-c6b103d1314e
+
+localResources:
+  collections:
+    - ../BriefReady.postman_collection.json

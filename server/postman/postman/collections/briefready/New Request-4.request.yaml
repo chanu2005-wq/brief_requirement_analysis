@@ -1,0 +1,15 @@
+$kind: http-request
+name: New Request
+url: http://localhost:5001/api/analyses/6b1b986792f942c91ab23c2d
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "briefEditor": {
+        "projectOverview": "A professional business website with a contact form."
+      }
+    }
+order: 5000

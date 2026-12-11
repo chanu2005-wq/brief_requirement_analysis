@@ -1,0 +1,102 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background-color: #ffffff;
+  color: #000000;
+  font-family: "Inter", system-ui, sans-serif;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+section[id] {
+  scroll-margin-top: 100px;
+}
+
+/* Dark mode overrides via .dark class (Tailwind darkMode: 'class') */
+.dark {
+  color-scheme: dark;
+}
+.dark body {
+  background-color: #000000;
+  color: #ffffff;
+}
+
+/* Theme surfaces — light theme is white, dark theme is black.
+   These rules normalise the neutral surfaces used by the existing palette so
+   switching themes stays consistent on every screen without redesigning it. */
+html:not(.dark) .bg-bg,
+html:not(.dark) .bg-surface {
+  background-color: #ffffff;
+}
+
+html.dark .dark\:bg-ink,
+html.dark .dark\:bg-slate-800,
+html.dark .dark\:bg-slate-800\/20,
+html.dark .dark\:bg-slate-800\/50,
+html.dark .dark\:bg-slate-900,
+html.dark .dark\:bg-slate-900\/30,
+html.dark .dark\:bg-slate-900\/50,
+html.dark .dark\:bg-slate-950 {
+  background-color: #000000;
+}
+
+/* Preserve a visible hover state on black surfaces */
+html.dark .dark\:hover\:bg-slate-800:hover {
+  background-color: #141414;
+}
+html.dark .dark\:hover\:bg-slate-700:hover,
+html.dark .dark\:hover\:bg-slate-700\/50:hover {
+  background-color: #1f1f1f;
+}
+
+/* Focus-visible polish */
+*:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* Scrollbar tweaks for consistent look */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 6px;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+/* Red Hat Mono for evidence and technical metadata */
+.font-mono {
+  font-family: "Red Hat Mono", ui-monospace, monospace;
+}
+
+/* Selection styling */
+::selection {
+  background-color: #4338CA;
+  color: #ffffff;
+}
+.dark ::selection {
+  background-color: #7C3AED;
+  color: #ffffff;
+}

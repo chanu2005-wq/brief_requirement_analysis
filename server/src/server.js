@@ -36,7 +36,8 @@ app.use(helmet());
 
 const corsOptions = buildCorsOptions(config);
 app.use(cors(corsOptions));
-app.options("*", cors(corsOptions));
+// The global cors() middleware above handles OPTIONS preflight requests.
+// Do not add an unnamed wildcard route — Express 5 does not support '*'
 
 // Explicitly reject disallowed browser origins after CORS preflight handling.
 app.use((req, res, next) => {

@@ -34,6 +34,37 @@ import EmptyState from '../components/ui/EmptyState';
 import { verifyEvidence, verifyRequirements } from '../utils/evidenceVerification';
 import { MOSCOW_PRIORITIES } from '../utils/constants';
 
+/**
+ * Maps a status string to a Badge variant. Handles null/undefined/empty
+ * and unknown status values gracefully by returning 'neutral'.
+ *
+ * Supported mappings:
+ *   confirmed, completed, accepted → 'confirmed'
+ *   unclear, pending, 'in progress' → 'unclear'
+ *   missing, 'to be confirmed', 'to-be-confirmed', rejected → 'missing'
+ *   anything else → 'neutral'
+ */
+export function getStatusVariant(status) {
+  const normalized = String(status ?? '')
+    .trim()
+    .toLowerCase();
+
+  const variants = {
+    confirmed: 'confirmed',
+    completed: 'confirmed',
+    accepted: 'confirmed',
+    unclear: 'unclear',
+    pending: 'unclear',
+    'in progress': 'unclear',
+    missing: 'missing',
+    'to be confirmed': 'missing',
+    'to-be-confirmed': 'missing',
+    rejected: 'missing',
+  };
+
+  return variants[normalized] ?? 'neutral';
+}
+
 const PRIORITY_LEVELS = ['High', 'Medium', 'Low'];
 const MOSCOW_CATEGORIES = ['Must have', 'Should have', 'Could have', "Won't have"];
 const RISK_TYPES = ['clarification', 'risk'];
@@ -244,12 +275,6 @@ export default function AnalysisResult() {
   const unverifiedReqs = verifiedFunctional.filter(
     (r) => !r._evidenceVerified
   );
-
-  const statusVariant = {
-    confirmed: 'confirmed',
-    unclear: 'unclear',
-    'to-be-confirmed': 'missing',
-  };
 
   const handleCopy = (text) => {
     navigator.clipboard.writeText(text || '');
@@ -732,8 +757,8 @@ function RequirementCard({ item, itemType, analysis, handleCopy }) {
             </p>
           )}
         </div>
-        <Badge variant={statusVariant[item.status] || 'neutral'} className="text-xs">
-          {item.status.replace('-', ' ')}
+        <Badge variant={getStatusVariant(item.status)} className="text-xs">
+          {item.status ? String(item.status).replace('-', ' ') : 'Unknown'}
         </Badge>
       </div>
       <div className="flex justify-end">

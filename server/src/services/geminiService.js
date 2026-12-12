@@ -88,10 +88,16 @@ CRITICAL RULES (mandatory):
 3. Every evidence quote must be an EXACT substring of the original request above. Do not paraphrase evidence.
 4. If there is no supporting evidence in the request, do not label an item "confirmed".
 5. Keep unclear requirements and missing requirements separate.
-6. Do not fabricate budget amounts, deadlines, prices, or dates. Use "To be confirmed" for unknowns.
+6. Do not fabricate budget amounts, deadlines, prices, dates, user roles, integrations, technologies, or functionality. Use "To be confirmed" for unknowns.
 7. Do not create acceptance criteria that the client never specified; mark them "To be confirmed".
 8. Generate specific, relevant clarification questions based on actual uncertainties in this request — not generic filler.
-9. Return ONLY valid JSON, no markdown fences, no explanatory text.
+9. Do not classify an unconfirmed feature as a confirmed Must Have in MoSCoW.
+10. For MoSCoW "Won't Have", include only items explicitly excluded by the client.
+11. Return ONLY valid JSON, no markdown fences, no explanatory text.
+12. Requirement IDs must follow the pattern: FR-001, NFR-001, US-001, AC-001.
+13. Acceptance criteria must use Given / When / Then format wherever appropriate.
+14. Do not invent numerical performance targets, security standards, uptime guarantees, or infrastructure requirements.
+15. Do not present speculative technical risks as established facts.
 
 Return a JSON object with these exact keys:
 
@@ -99,52 +105,66 @@ Return a JSON object with these exact keys:
   "summary": "A concise summary of the client's actual request",
   "functionalRequirements": [
     {
-      "id": "unique-id",
+      "id": "FR-001",
       "requirement": "requirement description",
+      "priority": "High" | "Medium" | "Low",
       "evidence": "exact quote from the request",
-      "status": "confirmed" or "unclear"
+      "status": "confirmed" | "unclear" | "to-be-confirmed"
     }
   ],
   "nonFunctionalRequirements": [
     {
-      "id": "unique-id",
-      "requirement": "requirement description",
+      "id": "NFR-001",
+      "category": "Performance" | "Security" | "Scalability" | "Availability" | "Accessibility" | "Usability" | "Compatibility" | "Reliability",
+      "description": "quality attribute description",
       "evidence": "exact quote from the request",
-      "status": "unclear"
+      "status": "unclear" | "to-be-confirmed",
+      "priority": "High" | "Medium" | "Low"
     }
   ],
   "userStories": [
     {
-      "id": "unique-id",
-      "story": "user story statement",
+      "id": "US-001",
+      "story": "As a [user role], I want [capability], so that [benefit].",
+      "priority": "High" | "Medium" | "Low",
       "evidence": "exact quote from the request",
-      "priority": "High" | "Medium" | "Low"
+      "relatedRequirementIds": ["FR-001"]
     }
   ],
   "acceptanceCriteria": [
     {
-      "id": "unique-id",
-      "criterion": "acceptance criterion",
-      "evidence": "exact quote from the request or empty string",
-      "linkedUserStory": "user story id or empty string",
-      "status": "confirmed" or "to-be-confirmed"
+      "id": "AC-001",
+      "relatedRequirementId": "FR-001",
+      "given": "precondition context",
+      "when": "action or event",
+      "then": "expected outcome",
+      "verificationStatus": "to-be-confirmed" | "confirmed",
+      "evidence": "exact quote from the request or empty string"
     }
   ],
   "moscow": {
-    "must": ["item", "item"],
-    "should": ["item", "item"],
-    "could": ["item", "item"],
-    "wont": ["item", "item"]
+    "must": [
+      {
+        "id": "M-001",
+        "requirementId": "FR-001",
+        "requirement": "requirement description",
+        "category": "Must have",
+        "reason": "why this is classified as Must have"
+      }
+    ],
+    "should": [...],
+    "could": [...],
+    "wont": [...]
   },
   "risksAndClarifications": [
     {
-      "id": "unique-id",
-      "type": "clarification" or "risk",
+      "id": "RC-001",
+      "type": "clarification" | "risk",
+      "description": "description of the risk or clarification need",
+      "impact": "Low" | "Medium" | "High",
+      "likelihood": "Low" | "Medium" | "High",
+      "evidence": "exact quote from the request or reason",
       "question": "clarification question (only if type is clarification)",
-      "risk": "risk description (only if type is risk)",
-      "relatedRequirement": "related requirement text or empty string",
-      "priority": "High" | "Medium" | "Low",
-      "severity": "High" | "Medium" | "Low",
       "status": "to-be-confirmed"
     }
   ],
@@ -202,10 +222,10 @@ Return a JSON object with these exact keys:
   ],
   "questions": [
     {
-      "id": "unique-id",
+      "id": "q-001",
       "question": "clarification question",
       "priority": "High" | "Medium" | "Low",
-      "relatedRequirement": "related requirement or empty string",
+      "relatedRequirement": "related requirement text or empty string",
       "sourceItemId": "",
       "sourceType": "",
       "evidence": "exact quote from request or empty string",
@@ -234,10 +254,11 @@ const RESPONSE_SCHEMA = {
         properties: {
           id: { type: 'string' },
           requirement: { type: 'string' },
+          priority: { type: 'string' },
           evidence: { type: 'string' },
           status: { type: 'string' },
         },
-        required: ['id', 'requirement', 'evidence', 'status'],
+        required: ['id', 'requirement', 'priority', 'evidence', 'status'],
       },
     },
     nonFunctionalRequirements: {
@@ -246,11 +267,13 @@ const RESPONSE_SCHEMA = {
         type: 'object',
         properties: {
           id: { type: 'string' },
-          requirement: { type: 'string' },
+          category: { type: 'string' },
+          description: { type: 'string' },
           evidence: { type: 'string' },
           status: { type: 'string' },
+          priority: { type: 'string' },
         },
-        required: ['id', 'requirement', 'evidence', 'status'],
+        required: ['id', 'category', 'description', 'evidence', 'status', 'priority'],
       },
     },
     userStories: {
@@ -260,10 +283,11 @@ const RESPONSE_SCHEMA = {
         properties: {
           id: { type: 'string' },
           story: { type: 'string' },
-          evidence: { type: 'string' },
           priority: { type: 'string' },
+          evidence: { type: 'string' },
+          relatedRequirementIds: { type: 'array', items: { type: 'string' } },
         },
-        required: ['id', 'story', 'evidence', 'priority'],
+        required: ['id', 'story', 'priority', 'evidence', 'relatedRequirementIds'],
       },
     },
     acceptanceCriteria: {
@@ -272,21 +296,75 @@ const RESPONSE_SCHEMA = {
         type: 'object',
         properties: {
           id: { type: 'string' },
-          criterion: { type: 'string' },
+          relatedRequirementId: { type: 'string' },
+          given: { type: 'string' },
+          when: { type: 'string' },
+          then: { type: 'string' },
+          verificationStatus: { type: 'string' },
           evidence: { type: 'string' },
-          linkedUserStory: { type: 'string' },
-          status: { type: 'string' },
         },
-        required: ['id', 'criterion', 'evidence', 'linkedUserStory', 'status'],
+        required: ['id', 'relatedRequirementId', 'given', 'when', 'then', 'verificationStatus', 'evidence'],
       },
     },
     moscow: {
       type: 'object',
       properties: {
-        must: { type: 'array', items: { type: 'string' } },
-        should: { type: 'array', items: { type: 'string' } },
-        could: { type: 'array', items: { type: 'string' } },
-        wont: { type: 'array', items: { type: 'string' } },
+        must: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              requirementId: { type: 'string' },
+              requirement: { type: 'string' },
+              category: { type: 'string' },
+              reason: { type: 'string' },
+            },
+            required: ['id', 'requirementId', 'requirement', 'category', 'reason'],
+          },
+        },
+        should: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              requirementId: { type: 'string' },
+              requirement: { type: 'string' },
+              category: { type: 'string' },
+              reason: { type: 'string' },
+            },
+            required: ['id', 'requirementId', 'requirement', 'category', 'reason'],
+          },
+        },
+        could: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              requirementId: { type: 'string' },
+              requirement: { type: 'string' },
+              category: { type: 'string' },
+              reason: { type: 'string' },
+            },
+            required: ['id', 'requirementId', 'requirement', 'category', 'reason'],
+          },
+        },
+        wont: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              requirementId: { type: 'string' },
+              requirement: { type: 'string' },
+              category: { type: 'string' },
+              reason: { type: 'string' },
+            },
+            required: ['id', 'requirementId', 'requirement', 'category', 'reason'],
+          },
+        },
       },
     },
     risksAndClarifications: {
@@ -296,14 +374,14 @@ const RESPONSE_SCHEMA = {
         properties: {
           id: { type: 'string' },
           type: { type: 'string' },
+          description: { type: 'string' },
+          impact: { type: 'string' },
+          likelihood: { type: 'string' },
+          evidence: { type: 'string' },
           question: { type: 'string' },
-          risk: { type: 'string' },
-          relatedRequirement: { type: 'string' },
-          priority: { type: 'string' },
-          severity: { type: 'string' },
           status: { type: 'string' },
         },
-        required: ['id', 'type', 'priority', 'status'],
+        required: ['id', 'type', 'description', 'impact', 'likelihood', 'evidence', 'status'],
       },
     },
     briefSections: {
@@ -497,9 +575,11 @@ export class GeminiService {
       if (!Array.isArray(arr)) return []
       return arr.map((item, i) => ({
         id: item.id || makeId(idPrefix),
-        requirement: item.requirement || item.story || item.criterion || item.risk || item.question || '',
+        requirement: item.requirement || item.story || item.criterion || item.description || item.risk || item.question || '',
         story: item.story || '',
         criterion: item.criterion || '',
+        description: item.description || '',
+        category: item.category || '',
         evidence: item.evidence || '',
         status: item.status || 'to-be-confirmed',
         priority: item.priority || 'Medium',
@@ -509,6 +589,14 @@ export class GeminiService {
         question: item.question || '',
         risk: item.risk || '',
         relatedRequirement: item.relatedRequirement || '',
+        relatedRequirementIds: Array.isArray(item.relatedRequirementIds) ? item.relatedRequirementIds : [],
+        given: item.given || '',
+        when: item.when || '',
+        then: item.then || '',
+        verificationStatus: item.verificationStatus || 'to-be-confirmed',
+        impact: item.impact || 'Medium',
+        likelihood: item.likelihood || 'Medium',
+        reason: item.reason || '',
         checked: false,
       }))
     }
@@ -548,10 +636,34 @@ export class GeminiService {
 
     const moscow = parsed.moscow || {}
     const normalisedMoscow = {
-      must: Array.isArray(moscow.must) ? moscow.must : [],
-      should: Array.isArray(moscow.should) ? moscow.should : [],
-      could: Array.isArray(moscow.could) ? moscow.could : [],
-      wont: Array.isArray(moscow.wont) ? moscow.wont : [],
+      must: Array.isArray(moscow.must) ? moscow.must.map((item, i) => ({
+        id: item.id || `M-${i + 1}`,
+        requirementId: item.requirementId || '',
+        requirement: item.requirement || '',
+        category: item.category || 'Must have',
+        reason: item.reason || '',
+      })) : [],
+      should: Array.isArray(moscow.should) ? moscow.should.map((item, i) => ({
+        id: item.id || `S-${i + 1}`,
+        requirementId: item.requirementId || '',
+        requirement: item.requirement || '',
+        category: item.category || 'Should have',
+        reason: item.reason || '',
+      })) : [],
+      could: Array.isArray(moscow.could) ? moscow.could.map((item, i) => ({
+        id: item.id || `C-${i + 1}`,
+        requirementId: item.requirementId || '',
+        requirement: item.requirement || '',
+        category: item.category || 'Could have',
+        reason: item.reason || '',
+      })) : [],
+      wont: Array.isArray(moscow.wont) ? moscow.wont.map((item, i) => ({
+        id: item.id || `W-${i + 1}`,
+        requirementId: item.requirementId || '',
+        requirement: item.requirement || '',
+        category: item.category || "Won't have",
+        reason: item.reason || '',
+      })) : [],
     }
 
     const risksAndClarifications = normaliseArray(

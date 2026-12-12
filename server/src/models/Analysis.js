@@ -6,6 +6,8 @@ const requirementItemSchema = new mongoose.Schema(
     requirement: { type: String, trim: true },
     story: { type: String, trim: true },
     criterion: { type: String, trim: true },
+    description: { type: String, trim: true },
+    category: { type: String, trim: true },
     evidence: { type: String, trim: true },
     status: { type: String, trim: true },
     priority: { type: String, trim: true },
@@ -15,17 +17,36 @@ const requirementItemSchema = new mongoose.Schema(
     question: { type: String, trim: true },
     risk: { type: String, trim: true },
     relatedRequirement: { type: String, trim: true },
+    relatedRequirementIds: [{ type: String, trim: true }],
+    given: { type: String, trim: true },
+    when: { type: String, trim: true },
+    then: { type: String, trim: true },
+    verificationStatus: { type: String, trim: true },
+    impact: { type: String, trim: true },
+    likelihood: { type: String, trim: true },
+    reason: { type: String, trim: true },
     checked: { type: Boolean, default: false },
+  },
+  { _id: false }
+)
+
+const moscowItemSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true, trim: true },
+    requirementId: { type: String, trim: true },
+    requirement: { type: String, trim: true },
+    category: { type: String, trim: true },
+    reason: { type: String, trim: true },
   },
   { _id: false }
 )
 
 const moscowSchema = new mongoose.Schema(
   {
-    must: [{ type: String, trim: true }],
-    should: [{ type: String, trim: true }],
-    could: [{ type: String, trim: true }],
-    wont: [{ type: String, trim: true }],
+    must: [moscowItemSchema],
+    should: [moscowItemSchema],
+    could: [moscowItemSchema],
+    wont: [moscowItemSchema],
   },
   { _id: false }
 )

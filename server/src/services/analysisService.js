@@ -286,14 +286,37 @@ export const getAnalysisById = async (id) => {
 
 /**
  * Update an analysis. Only editable fields may be changed.
+ *
+ * Editable sections: functionalRequirements, nonFunctionalRequirements,
+ * userStories, acceptanceCriteria, moscow, risksAndClarifications,
+ * briefSections, questions, briefEditor.
+ *
+ * Saving one section never overwrites the other five.
+ * questionsInitialized is set to true when questions are updated.
  */
 export const updateAnalysis = async (id, updates) => {
   const allowedUpdates = {}
+  const editableFields = [
+    'functionalRequirements',
+    'nonFunctionalRequirements',
+    'userStories',
+    'acceptanceCriteria',
+    'moscow',
+    'risksAndClarifications',
+    'briefSections',
+    'questions',
+    'briefEditor',
+  ]
+
+  for (const field of editableFields) {
+    if (updates[field] !== undefined) {
+      allowedUpdates[field] = updates[field]
+    }
+  }
+
   if (updates.questions !== undefined) {
-    allowedUpdates.questions = updates.questions
     allowedUpdates.questionsInitialized = true
   }
-  if (updates.briefEditor !== undefined) allowedUpdates.briefEditor = updates.briefEditor
 
   const analysis = await Analysis.findByIdAndUpdate(
     id,

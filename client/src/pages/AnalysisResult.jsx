@@ -1,9 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { ROUTES } from '../utils/constants';
 import { useToast } from '../hooks/useToast';
 import { ToastContainer } from '../components/ui/Toast';
-import { fetchAnalysisById, deleteAnalysis } from '../services/api';
+import {
+  fetchAnalysisById,
+  deleteAnalysis,
+  updateAnalysis,
+} from '../services/api';
 import {
   UncontrolledTabs,
   Tab,
@@ -17,6 +21,10 @@ import {
   AlertCircle,
   MinusCircle,
   Clock,
+  Plus,
+  Trash2,
+  Save,
+  Edit,
 } from 'lucide-react';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
@@ -25,6 +33,17 @@ import Loader from '../components/ui/Loader';
 import EmptyState from '../components/ui/EmptyState';
 import { verifyEvidence, verifyRequirements } from '../utils/evidenceVerification';
 import { MOSCOW_PRIORITIES } from '../utils/constants';
+
+const PRIORITY_LEVELS = ['High', 'Medium', 'Low'];
+const MOSCOW_CATEGORIES = ['Must have', 'Should have', 'Could have', "Won't have"];
+const RISK_TYPES = ['clarification', 'risk'];
+const IMPACT_LEVELS = ['Low', 'Medium', 'High'];
+const LIKELIHOOD_LEVELS = ['Low', 'Medium', 'High'];
+const STATUS_LEVELS = ['confirmed', 'unclear', 'to-be-confirmed'];
+const NFR_CATEGORIES = [
+  'Performance', 'Security', 'Scalability', 'Availability',
+  'Accessibility', 'Usability', 'Compatibility', 'Reliability',
+];
 
 export default function AnalysisResult() {
   const { id } = useParams();
@@ -35,11 +54,13 @@ export default function AnalysisResult() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [editingSection, setEditingSection] = useState(null);
+  const [savingSection, setSavingSection] = useState(null);
+  const [editData, setEditData] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
 
-    // Validate ObjectId format before making the API request.
     if (!/^[0-9a-fA-F]{24}$/.test(id)) {
       setError('Invalid analysis ID format.');
       setLoading(false);
@@ -54,6 +75,7 @@ export default function AnalysisResult() {
         if (!cancelled) {
           setAnalysis(data);
           setLoading(false);
+          setEditData(null);
         }
       } catch (err) {
         if (!cancelled) {
@@ -73,6 +95,61 @@ export default function AnalysisResult() {
       cancelled = true;
     };
   }, [id]);
+
+  const startEditing = useCallback((section) => {
+    setEditData(JSON.parse(JSON.stringify(analysis?.[section] || [])));
+    setEditingSection(section);
+  }, [analysis]);
+
+  const stopEditing = useCallback(() => {
+    setEditingSection(null);
+    setEditData(null);
+    setSavingSection(null);
+  }, []);
+
+  const handleSectionChange = useCallback((section, newData) => {
+    setEditData(newData);
+  }, []);
+
+  const saveSection = useCallback(async (section) => {
+    if (!analysis || !editData) return;
+
+    setSavingSection(section);
+    try {
+      const payload = { [section]: editData };
+      const updated = await updateAnalysis(id, payload);
+      if (updated) {
+        setAnalysis(updated);
+        setEditData(null);
+        setEditingSection(null);
+        setSavingSection(null);
+        toast({ message: `${section} saved.`, type: 'success' });
+      }
+    } catch (err) {
+      setSavingSection(null);
+      const serverError = err.response?.data?.error;
+      toast({
+        message: serverError?.message || `Failed to save ${section}.`,
+        type: 'error',
+      });
+    }
+  }, [analysis, editData, id, toast]);
+
+  const deleteAnalysisItem = async () => {
+    if (!window.confirm('Delete this analysis?')) return;
+    setDeleteLoading(true);
+    try {
+      await deleteAnalysis(id);
+      toast({ message: 'Analysis deleted.', type: 'success' });
+      navigate(ROUTES.HISTORY);
+    } catch (err) {
+      setDeleteLoading(false);
+      toast({
+        message: err.message || 'Failed to delete analysis.',
+        type: 'error',
+      });
+    }
+  };
 
   // Loading state
   if (loading) {
@@ -121,14 +198,9 @@ export default function AnalysisResult() {
         <h3 className="text-xl font-bold text-ink dark:text-white mb-3">
           Failed to load analysis
         </h3>
-        <p className="text-muted dark:text-slate-400 mb-6">
-          {error}
-        </p>
+        <p className="text-muted dark:text-slate-400 mb-6">{error}</p>
         <div className="flex gap-3 justify-center">
-          <Button
-            variant="primary"
-            onClick={() => window.location.reload()}
-          >
+          <Button variant="primary" onClick={() => window.location.reload()}>
             Retry
           </Button>
           <Link
@@ -201,24 +273,6 @@ export default function AnalysisResult() {
     });
   };
 
-  const handleDelete = async () => {
-    if (!window.confirm('Delete this analysis?')) {
-      return;
-    }
-    setDeleteLoading(true);
-    try {
-      await deleteAnalysis(id);
-      toast({ message: 'Analysis deleted.', type: 'success' });
-      navigate(ROUTES.HISTORY);
-    } catch (err) {
-      setDeleteLoading(false);
-      toast({
-        message: err.message || 'Failed to delete analysis.',
-        type: 'error',
-      });
-    }
-  };
-
   return (
     <div className="px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto">
       <ToastContainer toasts={toasts} onDismiss={dismiss} />
@@ -257,7 +311,7 @@ export default function AnalysisResult() {
           <Button
             variant="outline"
             size="sm"
-            onClick={handleDelete}
+            onClick={deleteAnalysisItem}
             disabled={deleteLoading}
           >
             {deleteLoading ? (
@@ -314,30 +368,70 @@ export default function AnalysisResult() {
           />
         </TabPanel>
         <TabPanel value="functional">
-          <FunctionalPanel
+          <EditableSectionPanel
+            section="functionalRequirements"
+            label="Functional Requirements"
+            items={verifiedFunctional}
             analysis={analysis}
-            reqs={verifiedFunctional}
+            editing={editingSection === 'functionalRequirements'}
+            editData={editData}
+            onChange={(data) => handleSectionChange('functionalRequirements', data)}
+            onSave={() => saveSection('functionalRequirements')}
+            onStartEditing={() => startEditing('functionalRequirements')}
+            onStopEditing={stopEditing}
+            saving={savingSection === 'functionalRequirements'}
+            itemType="functional"
             handleCopy={handleCopy}
           />
         </TabPanel>
         <TabPanel value="nonFunctional">
-          <NonFunctionalPanel
+          <EditableSectionPanel
+            section="nonFunctionalRequirements"
+            label="Non-Functional Requirements"
+            items={verifiedNonFunctional}
             analysis={analysis}
-            reqs={verifiedNonFunctional}
+            editing={editingSection === 'nonFunctionalRequirements'}
+            editData={editData}
+            onChange={(data) => handleSectionChange('nonFunctionalRequirements', data)}
+            onSave={() => saveSection('nonFunctionalRequirements')}
+            onStartEditing={() => startEditing('nonFunctionalRequirements')}
+            onStopEditing={stopEditing}
+            saving={savingSection === 'nonFunctionalRequirements'}
+            itemType="nonFunctional"
             handleCopy={handleCopy}
           />
         </TabPanel>
         <TabPanel value="userStories">
-          <UserStoriesPanel
+          <EditableSectionPanel
+            section="userStories"
+            label="User Stories"
+            items={verifiedUserStories}
             analysis={analysis}
-            stories={verifiedUserStories}
+            editing={editingSection === 'userStories'}
+            editData={editData}
+            onChange={(data) => handleSectionChange('userStories', data)}
+            onSave={() => saveSection('userStories')}
+            onStartEditing={() => startEditing('userStories')}
+            onStopEditing={stopEditing}
+            saving={savingSection === 'userStories'}
+            itemType="userStory"
             handleCopy={handleCopy}
           />
         </TabPanel>
         <TabPanel value="acceptance">
-          <AcceptancePanel
+          <EditableSectionPanel
+            section="acceptanceCriteria"
+            label="Acceptance Criteria"
+            items={verifiedAcceptance}
             analysis={analysis}
-            criteria={verifiedAcceptance}
+            editing={editingSection === 'acceptanceCriteria'}
+            editData={editData}
+            onChange={(data) => handleSectionChange('acceptanceCriteria', data)}
+            onSave={() => saveSection('acceptanceCriteria')}
+            onStartEditing={() => startEditing('acceptanceCriteria')}
+            onStopEditing={stopEditing}
+            saving={savingSection === 'acceptanceCriteria'}
+            itemType="acceptance"
             handleCopy={handleCopy}
           />
         </TabPanel>
@@ -345,7 +439,21 @@ export default function AnalysisResult() {
           <MoscowPanel analysis={analysis} />
         </TabPanel>
         <TabPanel value="risks">
-          <RisksPanel analysis={analysis} handleCopy={handleCopy} />
+          <EditableSectionPanel
+            section="risksAndClarifications"
+            label="Risks and Clarifications"
+            items={analysis.risksAndClarifications || []}
+            analysis={analysis}
+            editing={editingSection === 'risksAndClarifications'}
+            editData={editData}
+            onChange={(data) => handleSectionChange('risksAndClarifications', data)}
+            onSave={() => saveSection('risksAndClarifications')}
+            onStartEditing={() => startEditing('risksAndClarifications')}
+            onStopEditing={stopEditing}
+            saving={savingSection === 'risksAndClarifications'}
+            itemType="risk"
+            handleCopy={handleCopy}
+          />
         </TabPanel>
       </UncontrolledTabs>
 
@@ -377,7 +485,7 @@ export default function AnalysisResult() {
               ))}
               {unverifiedReqs.length > 0 && (
                 <div className="mt-4 p-3 rounded-lg border border-missing-200 dark:border-rose-800 bg-missing-50 dark:bg-rose-900/10">
-                  <p className="text-xs text-missing-700 dark:text-rose-300 font-medium mb-1">
+                  <p className="text-xs text-missing-700 dark:text-rose-300 font-medium">
                     Unverified evidence
                   </p>
                   <p className="text-xs text-missing-600 dark:text-rose-400">
@@ -419,7 +527,394 @@ export default function AnalysisResult() {
   );
 }
 
-/* ---------- Tab Panels ---------- */
+/* ---------- Shared Editable Section Panel ---------- */
+
+function EditableSectionPanel({
+  section,
+  label,
+  items,
+  analysis,
+  editing,
+  editData,
+  onChange,
+  onSave,
+  onStartEditing,
+  onStopEditing,
+  saving,
+  itemType,
+  handleCopy,
+}) {
+  const [localEditData, setLocalEditData] = useState(editData || items);
+
+  useEffect(() => {
+    if (!editing && editData !== localEditData) {
+      setLocalEditData(items);
+    }
+  }, [editing, items, localEditData]);
+
+  if (!editing) {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-sm font-semibold text-ink dark:text-white">{label}</h3>
+          <Button variant="outline" size="sm" onClick={onStartEditing}>
+            <Edit size={14} className="mr-1" /> Edit
+          </Button>
+        </div>
+        {items.length === 0 ? (
+          <EmptyState
+            icon={<CheckCircle size={24} className="text-muted" />}
+            title={`No ${label}`}
+            description={`No ${label.toLowerCase()} were extracted.`}
+          />
+        ) : (
+          <div className="space-y-2">
+            {items.map((item) => (
+              <RequirementCard
+                key={item.id}
+                item={item}
+                itemType={itemType}
+                analysis={analysis}
+                handleCopy={handleCopy}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between mb-2">
+        <h3 className="text-sm font-semibold text-ink dark:text-white">{label}</h3>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              onStopEditing();
+              setLocalEditData(items);
+            }}
+            disabled={saving}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={onSave}
+            disabled={saving}
+          >
+            <Save size={14} className="mr-1" />
+            {saving ? 'Saving…' : 'Save'}
+          </Button>
+        </div>
+      </div>
+      {localEditData.length === 0 ? (
+        <EmptyState
+          icon={<Plus size={24} className="text-muted" />}
+          title="No items"
+          description="Add items below."
+        />
+      ) : (
+        <div className="space-y-2">
+          {localEditData.map((item, idx) => (
+            <EditableRequirementCard
+              key={item.id}
+              index={idx}
+              item={item}
+              itemType={itemType}
+              analysis={analysis}
+              onUpdate={(updated) => {
+                const next = [...localEditData];
+                next[index] = updated;
+                setLocalEditData(next);
+                onChange(next);
+              }}
+              onRemove={() => {
+                const next = localEditData.filter((_, i) => i !== index);
+                setLocalEditData(next);
+                onChange(next);
+              }}
+              handleCopy={handleCopy}
+            />
+          ))}
+          <div className="pt-3 border-t border-border dark:border-slate-700">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const newItem = {
+                  id: itemType === 'functional' ? `FR-${Date.now()}` :
+                    itemType === 'nonFunctional' ? `NFR-${Date.now()}` :
+                    itemType === 'userStory' ? `US-${Date.now()}` :
+                    itemType === 'acceptance' ? `AC-${Date.now()}` :
+                    `RC-${Date.now()}`,
+                  requirement: '',
+                  description: '',
+                  story: '',
+                  criterion: '',
+                  category: '',
+                  evidence: '',
+                  status: 'to-be-confirmed',
+                  priority: 'Medium',
+                  question: '',
+                  risk: '',
+                  relatedRequirement: '',
+                  relatedRequirementIds: [],
+                  given: '',
+                  when: '',
+                  then: '',
+                  verificationStatus: 'to-be-confirmed',
+                  impact: 'Medium',
+                  likelihood: 'Medium',
+                  reason: '',
+                };
+                const next = [...localEditData, newItem];
+                setLocalEditData(next);
+                onChange(next);
+              }}
+            >
+              <Plus size={14} className="mr-1" /> Add item
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RequirementCard({ item, itemType, analysis, handleCopy }) {
+  const isUnverified = !item._evidenceVerified;
+  const isRisk = itemType === 'risk';
+
+  return (
+    <Card className="p-4 hover:shadow-md transition-shadow">
+      <div className="flex items-start justify-between gap-3 mb-2">
+        <div className="flex-1">
+          <p className={`text-sm font-medium ${isUnverified ? 'text-missing-700 dark:text-rose-300' : 'text-ink dark:text-white'}`}>
+            {item.requirement || item.story || item.criterion || item.description || item.question || item.risk || ''}
+          </p>
+          {item.evidence && (
+            <p className="text-xs text-muted dark:text-slate-400 mt-1 italic font-mono">
+              Evidence: “{item.evidence}”
+            </p>
+          )}
+          {item.category && (
+            <p className="text-xs text-muted dark:text-slate-400 mt-1">
+              Category: {item.category}
+            </p>
+          )}
+          {item.given && (
+            <p className="text-xs text-muted dark:text-slate-400 mt-1">
+              Given: {item.given}
+            </p>
+          )}
+          {item.when && (
+            <p className="text-xs text-muted dark:text-slate-400 mt-1">
+              When: {item.when}
+            </p>
+          )}
+          {item.then && (
+            <p className="text-xs text-muted dark:text-slate-400 mt-1">
+              Then: {item.then}
+            </p>
+          )}
+          {item.relatedRequirement && (
+            <p className="text-xs text-muted dark:text-slate-400 mt-1">
+              Related: {item.relatedRequirement}
+            </p>
+          )}
+          {isUnverified && (
+            <p className="text-xs text-missing-600 dark:text-rose-400 mt-1 font-medium">
+              ⚠ Evidence could not be verified against the original request
+            </p>
+          )}
+        </div>
+        <Badge variant={statusVariant[item.status] || 'neutral'} className="text-xs">
+          {item.status.replace('-', ' ')}
+        </Badge>
+      </div>
+      <div className="flex justify-end">
+        <button
+          onClick={() => handleCopy(`${item.requirement || item.story || item.criterion || ''}\nEvidence: ${item.evidence || ''}`)}
+          className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
+        >
+          Copy
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+function EditableRequirementCard({ index, item, itemType, analysis, onUpdate, onRemove, handleCopy }) {
+  const [localItem, setLocalItem] = useState({ ...item });
+
+  const handleChange = (field, value) => {
+    setLocalItem(prev => ({ ...prev, [field]: value }));
+  };
+
+  return (
+    <Card className="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+      <div className="flex items-start justify-between gap-3 mb-2">
+        <div className="flex-1">
+          <div className="flex items-center gap-2 mb-2">
+            <span className="text-[10px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
+              {item.id || `Item ${index + 1}`}
+            </span>
+            <button
+              onClick={() => onRemove()}
+              className="text-[10px] text-muted hover:text-red-600 dark:hover:text-red-400 underline"
+            >
+              Delete
+            </button>
+          </div>
+          <div className="space-y-2">
+            {itemType === 'functional' || itemType === 'nonFunctional' || itemType === 'userStory' || itemType === 'acceptance' ? (
+              <>
+                <div>
+                  <label className="text-[10px] font-semibold text-muted dark:text-slate-400 uppercase tracking-wider">
+                    Requirement / Story / Criterion
+                  </label>
+                  <input
+                    className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs text-ink dark:text-white focus:ring-2 focus:ring-indigo outline-none"
+                    value={localItem.requirement || localItem.story || localItem.criterion || ''}
+                    onChange={(e) => handleChange('requirement', e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-semibold text-muted dark:text-slate-400 uppercase tracking-wider">
+                    Evidence
+                  </label>
+                  <input
+                    className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs text-ink dark:text-white focus:ring-2 focus:ring-indigo outline-none font-mono"
+                    value={localItem.evidence || ''}
+                    onChange={(e) => handleChange('evidence', e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-semibold text-muted dark:text-slate-400 uppercase tracking-wider">
+                    Status
+                  </label>
+                  <select
+                    className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs text-ink dark:text-white focus:ring-2 focus:ring-indigo outline-none"
+                    value={localItem.status || 'to-be-confirmed'}
+                    onChange={(e) => handleChange('status', e.target.value)}
+                  >
+                    {STATUS_LEVELS.map(s => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-semibold text-muted dark:text-slate-400 uppercase tracking-wider">
+                    Priority
+                  </label>
+                  <select
+                    className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs text-ink dark:text-white focus:ring-2 focus:ring-indigo outline-none"
+                    value={localItem.priority || 'Medium'}
+                    onChange={(e) => handleChange('priority', e.target.value)}
+                  >
+                    {PRIORITY_LEVELS.map(p => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <label className="text-[10px] font-semibold text-muted dark:text-slate-400 uppercase tracking-wider">
+                    Description
+                  </label>
+                  <textarea
+                    className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs text-ink dark:text-white focus:ring-2 focus:ring-indigo outline-none"
+                    value={localItem.description || localItem.risk || ''}
+                    onChange={(e) => handleChange('description', e.target.value)}
+                    rows={2}
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-semibold text-muted dark:text-slate-400 uppercase tracking-wider">
+                    Type
+                  </label>
+                  <select
+                    className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs text-ink dark:text-white focus:ring-2 focus:ring-indigo outline-none"
+                    value={localItem.type || 'clarification'}
+                    onChange={(e) => handleChange('type', e.target.value)}
+                  >
+                    {RISK_TYPES.map(t => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-semibold text-muted dark:text-slate-400 uppercase tracking-wider">
+                    Question / Risk
+                  </label>
+                  <input
+                    className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs text-ink dark:text-white focus:ring-2 focus:ring-indigo outline-none"
+                    value={localItem.question || ''}
+                    onChange={(e) => handleChange('question', e.target.value)}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[10px] font-semibold text-muted dark:text-slate-400 uppercase tracking-wider">
+                      Impact
+                    </label>
+                    <select
+                      className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs text-ink dark:text-white focus:ring-2 focus:ring-indigo outline-none"
+                      value={localItem.impact || 'Medium'}
+                      onChange={(e) => handleChange('impact', e.target.value)}
+                    >
+                      {IMPACT_LEVELS.map(l => (
+                        <option key={l} value={l}>{l}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-semibold text-muted dark:text-slate-400 uppercase tracking-wider">
+                      Likelihood
+                    </label>
+                    <select
+                      className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs text-ink dark:text-white focus:ring-2 focus:ring-indigo outline-none"
+                      value={localItem.likelihood || 'Medium'}
+                      onChange={(e) => handleChange('likelihood', e.target.value)}
+                    >
+                      {LIKELIHOOD_LEVELS.map(l => (
+                        <option key={l} value={l}>{l}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </>
+            )}
+            <div className="mt-2 pt-2 border-t border-amber-300 dark:border-amber-700 flex justify-between">
+              <button
+                onChange={undefined}
+                onClick={() => onUpdate(localItem)}
+                className="text-[10px] text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
+              >
+                Update item
+              </button>
+              <button
+                onClick={() => onRemove()}
+                className="text-[10px] text-red-600 dark:text-red-400 hover:underline font-medium"
+              >
+                Remove
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+    </Card>
+  );
+}
+
+/* ---------- Existing Tab Panels (unchanged) ---------- */
 
 function SummaryPanel({ analysis, confirmedReqs, unclearReqs, unverifiedReqs }) {
   return (
@@ -497,236 +992,6 @@ function SummaryPanel({ analysis, confirmedReqs, unclearReqs, unverifiedReqs }) 
   );
 }
 
-function FunctionalPanel({ analysis, reqs, handleCopy }) {
-  if (!reqs || reqs.length === 0) {
-    return (
-      <EmptyState
-        icon={<CheckCircle size={24} className="text-muted" />}
-        title="No functional requirements"
-        description="No confirmed or unclear functional requirements were extracted."
-      />
-    );
-  }
-  return (
-    <div className="space-y-3">
-      {reqs.map((r) => {
-        const isUnverified = !r._evidenceVerified;
-        return (
-          <Card
-            key={r.id}
-            className={`p-4 hover:shadow-md transition-shadow ${
-              isUnverified ? 'border-missing-200 dark:border-rose-800 bg-missing-50 dark:bg-rose-900/10' : ''
-            }`}
-          >
-            <div className="flex items-start justify-between gap-3 mb-2">
-              <div className="flex-1">
-                <p className={`text-sm font-medium ${isUnverified ? 'text-missing-700 dark:text-rose-300' : 'text-ink dark:text-white'}`}>
-                  {r.requirement}
-                </p>
-                <p className="text-xs text-muted dark:text-slate-400 mt-1 italic font-mono">
-                  Evidence: “{r.evidence}”
-                </p>
-                {isUnverified && (
-                  <p className="text-xs text-missing-600 dark:text-rose-400 mt-1 font-medium">
-                    ⚠ Evidence could not be verified against the original request
-                  </p>
-                )}
-              </div>
-              <Badge variant={statusVariant[r.status] || 'neutral'}>
-                {r.status.replace('-', ' ')}
-              </Badge>
-            </div>
-            <div className="flex justify-end">
-              <button
-                onClick={() =>
-                  handleCopy(
-                    `Requirement: ${r.requirement}\nEvidence: ${r.evidence}`
-                  )
-                }
-                className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
-              >
-                Copy
-              </button>
-            </div>
-          </Card>
-        );
-      })}
-    </div>
-  );
-}
-
-function NonFunctionalPanel({ analysis, reqs, handleCopy }) {
-  if (!reqs || reqs.length === 0) {
-    return (
-      <EmptyState
-        icon={<MinusCircle size={24} className="text-muted" />}
-        title="No non-functional requirements"
-        description="No non-functional requirements were extracted."
-      />
-    );
-  }
-  return (
-    <div className="space-y-3">
-      {reqs.map((r) => {
-        const isUnverified = !r._evidenceVerified;
-        return (
-          <Card
-            key={r.id}
-            className={`p-4 hover:shadow-md transition-shadow ${
-              isUnverified ? 'border-missing-200 dark:border-rose-800 bg-missing-50 dark:bg-rose-900/10' : ''
-            }`}
-          >
-            <div className="flex items-start justify-between gap-3 mb-2">
-              <div className="flex-1">
-                <p className={`text-sm font-medium ${isUnverified ? 'text-missing-700 dark:text-rose-300' : 'text-ink dark:text-white'}`}>
-                  {r.requirement}
-                </p>
-                <p className="text-xs text-muted dark:text-slate-400 mt-1 italic font-mono">
-                  Evidence: “{r.evidence}”
-                </p>
-                {isUnverified && (
-                  <p className="text-xs text-missing-600 dark:text-rose-400 mt-1 font-medium">
-                    ⚠ Evidence could not be verified against the original request
-                  </p>
-                )}
-              </div>
-              <Badge variant={statusVariant[r.status] || 'neutral'}>
-                {r.status.replace('-', ' ')}
-              </Badge>
-            </div>
-            <div className="flex justify-end">
-              <button
-                onClick={() =>
-                  handleCopy(`NFR: ${r.requirement}\nEvidence: ${r.evidence}`)
-                }
-                className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
-              >
-                Copy
-              </button>
-            </div>
-          </Card>
-        );
-      })}
-    </div>
-  );
-}
-
-function UserStoriesPanel({ analysis, stories, handleCopy }) {
-  if (!stories || stories.length === 0) {
-    return (
-      <EmptyState
-        icon={<CheckCircle size={24} className="text-muted" />}
-        title="No user stories"
-        description="No user stories were generated."
-      />
-    );
-  }
-  return (
-    <div className="space-y-3">
-      {stories.map((s) => {
-        const isUnverified = !s._evidenceVerified;
-        return (
-          <Card
-            key={s.id}
-            className={`p-4 hover:shadow-md transition-shadow ${
-              isUnverified ? 'border-missing-200 dark:border-rose-800 bg-missing-50 dark:bg-rose-900/10' : ''
-            }`}
-          >
-            <div className="flex items-start justify-between gap-3 mb-2">
-              <div className="flex-1">
-                <p className={`text-sm font-medium ${isUnverified ? 'text-missing-700 dark:text-rose-300' : 'text-ink dark:text-white'}`}>
-                  {s.story}
-                </p>
-                <p className="text-xs text-muted dark:text-slate-400 mt-1 italic font-mono">
-                  Evidence: “{s.evidence}”
-                </p>
-                {isUnverified && (
-                  <p className="text-xs text-missing-600 dark:text-rose-400 mt-1 font-medium">
-                    ⚠ Evidence could not be verified against the original request
-                  </p>
-                )}
-              </div>
-              <Badge variant={s.priority.toLowerCase() === 'high' ? 'missing' : s.priority.toLowerCase() === 'medium' ? 'unclear' : 'confirmed'}>
-                {s.priority}
-              </Badge>
-            </div>
-            <div className="flex justify-end">
-              <button
-                onClick={() =>
-                  handleCopy(
-                    `User Story: ${s.story}\nEvidence: ${s.evidence}\nPriority: ${s.priority}`
-                  )
-                }
-                className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
-              >
-                Copy
-              </button>
-            </div>
-          </Card>
-        );
-      })}
-    </div>
-  );
-}
-
-function AcceptancePanel({ analysis, criteria, handleCopy }) {
-  if (!criteria || criteria.length === 0) {
-    return (
-      <EmptyState
-        icon={<CheckCircle size={24} className="text-muted" />}
-        title="No acceptance criteria"
-        description="No acceptance criteria were generated."
-      />
-    );
-  }
-  return (
-    <div className="space-y-3">
-      {criteria.map((c) => {
-        const isUnverified = !c._evidenceVerified;
-        return (
-          <Card
-            key={c.id}
-            className={`p-4 hover:shadow-md transition-shadow ${
-              isUnverified ? 'border-missing-200 dark:border-rose-800 bg-missing-50 dark:bg-rose-900/10' : ''
-            }`}
-          >
-            <div className="flex items-start justify-between gap-3 mb-2">
-              <div className="flex-1">
-                <p className={`text-sm font-medium ${isUnverified ? 'text-missing-700 dark:text-rose-300' : 'text-ink dark:text-white'}`}>
-                  {c.criterion}
-                </p>
-                <p className="text-xs text-muted dark:text-slate-400 mt-1 italic font-mono">
-                  Evidence: “{c.evidence}” • Linked story: {c.linkedUserStory}
-                </p>
-                {isUnverified && (
-                  <p className="text-xs text-missing-600 dark:text-rose-400 mt-1 font-medium">
-                    ⚠ Evidence could not be verified against the original request
-                  </p>
-                )}
-              </div>
-              <Badge variant={statusVariant[c.status] || 'neutral'}>
-                {c.status.replace('-', ' ')}
-              </Badge>
-            </div>
-            <div className="flex justify-end">
-              <button
-                onClick={() =>
-                  handleCopy(
-                    `Acceptance Criteria: ${c.criterion}\nEvidence: ${c.evidence}`
-                  )
-                }
-                className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
-              >
-                Copy
-              </button>
-            </div>
-          </Card>
-        );
-      })}
-    </div>
-  );
-}
-
 function MoscowPanel({ analysis }) {
   const m = analysis.moscow || {};
   const sections = [
@@ -765,74 +1030,12 @@ function MoscowPanel({ analysis }) {
             ) : (
               <ul className="text-sm text-slate-700 dark:text-slate-300 space-y-2 list-disc pl-5">
                 {items.map((item, i) => (
-                  <li key={i}>{item}</li>
+                  <li key={i || item.id}>
+                    {typeof item === 'string' ? item : item.requirement}
+                  </li>
                 ))}
               </ul>
             )}
-          </Card>
-        );
-      })}
-    </div>
-  );
-}
-
-function RisksPanel({ analysis, handleCopy }) {
-  const risks = analysis.risksAndClarifications;
-  if (!risks || risks.length === 0) {
-    return (
-      <EmptyState
-        icon={<AlertCircle size={24} className="text-muted" />}
-        title="No risks or clarifications"
-        description="No risks or clarification questions were identified."
-      />
-    );
-  }
-  return (
-    <div className="space-y-3">
-      {risks.map((r) => {
-        const isUnverified = !r._evidenceVerified;
-        return (
-          <Card
-            key={r.id}
-            className={`p-4 hover:shadow-md transition-shadow ${
-              isUnverified ? 'border-missing-200 dark:border-rose-800 bg-missing-50 dark:bg-rose-900/10' : ''
-            }`}
-          >
-            <div className="flex items-start justify-between gap-3 mb-2">
-              <div className="flex-1">
-                <p className={`text-sm font-medium ${isUnverified ? 'text-missing-700 dark:text-rose-300' : 'text-ink dark:text-white'}`}>
-                  {r.type === 'clarification' ? r.question : r.risk}
-                </p>
-                {r.relatedRequirement && (
-                  <p className="text-xs text-muted dark:text-slate-400 mt-1">
-                    Related: {r.relatedRequirement}
-                  </p>
-                )}
-                <p className="text-xs text-muted dark:text-slate-400 mt-1 italic">
-                  Status: {r.status.replace('-', ' ')}
-                </p>
-                {isUnverified && (
-                  <p className="text-xs text-missing-600 dark:text-rose-400 mt-1 font-medium">
-                    ⚠ Evidence could not be verified against the original request
-                  </p>
-                )}
-              </div>
-              <Badge variant={r.priority.toLowerCase() === 'high' ? 'missing' : 'neutral'}>
-                {r.priority}
-              </Badge>
-            </div>
-            <div className="flex justify-end">
-              <button
-                onClick={() =>
-                  handleCopy(
-                    `${r.type === 'clarification' ? 'Question' : 'Risk'}: ${r.type === 'clarification' ? r.question : r.risk}\nStatus: ${r.status}`
-                  )
-                }
-                className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
-              >
-                Copy
-              </button>
-            </div>
           </Card>
         );
       })}
@@ -871,7 +1074,7 @@ function toMarkdown(a) {
     lines.push('## Non-Functional Requirements');
     lines.push('');
     a.nonFunctionalRequirements.forEach((r) => {
-      lines.push(`- ${r.requirement}`);
+      lines.push(`- ${r.requirement || r.description}`);
       lines.push(`  - Evidence: “${r.evidence}”`);
     });
     lines.push('');
@@ -890,7 +1093,7 @@ function toMarkdown(a) {
     lines.push('## Acceptance Criteria');
     lines.push('');
     a.acceptanceCriteria.forEach((c) => {
-      lines.push(`- ${c.criterion}`);
+      lines.push(`- ${c.criterion || `${c.given} / ${c.when} / ${c.then}`}`);
     });
     lines.push('');
   }
@@ -902,7 +1105,10 @@ function toMarkdown(a) {
       const items = a.moscow[key] || [];
       if (items.length) {
         lines.push(`### ${label}`);
-        items.forEach((i) => lines.push(`- ${i}`));
+        items.forEach((i) => {
+          const text = typeof i === 'string' ? i : i.requirement;
+          lines.push(`- ${text}`);
+        });
         lines.push('');
       }
     });
@@ -912,11 +1118,11 @@ function toMarkdown(a) {
     lines.push('## Risks and Clarifications');
     lines.push('');
     a.risksAndClarifications.forEach((r) => {
-      lines.push(`- [${r.type}] ${r.type === 'clarification' ? r.question : r.risk} — ${r.status}`);
+      lines.push(`- [${r.type}] ${r.question || r.risk || r.description} — ${r.status}`);
     });
     lines.push('');
   }
 
-  lines.push('> Generated by BriefReady (demo mode — mock parser).');
+  lines.push('> Generated by BriefReady.');
   return lines.join('\n');
 }

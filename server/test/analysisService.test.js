@@ -204,4 +204,223 @@ describe('AnalysisService (MongoDB persistence)', () => {
     const result = await svcDeleteAnalysis('000000000000000000000000')
     assert.strictEqual(result, false)
   })
+
+  it('updateAnalysis updates functionalRequirements without affecting other sections', async () => {
+    const saved = await svcCreateAnalysis(
+      'Test request for section update.',
+      { geminiApiKey: 'test-key', geminiModel: 'gemini-3.6-flash' }
+    )
+    const originalBriefEditor = saved.briefEditor.title
+    const originalQuestions = saved.questions.length
+
+    const updated = await svcUpdateAnalysis(saved._id, {
+      functionalRequirements: [
+        {
+          id: 'fr-1',
+          requirement: 'Updated contact form',
+          priority: 'High',
+          evidence: 'contact form',
+          status: 'confirmed',
+        },
+      ],
+    })
+    assert.ok(updated, 'should return updated analysis')
+    assert.strictEqual(updated.functionalRequirements.length, 1)
+    assert.strictEqual(updated.functionalRequirements[0].requirement, 'Updated contact form')
+    // Other sections should be preserved
+    assert.strictEqual(updated.briefEditor.title, originalBriefEditor)
+    assert.strictEqual(updated.questions.length, originalQuestions)
+  })
+
+  it('updateAnalysis updates nonFunctionalRequirements', async () => {
+    const saved = await svcCreateAnalysis(
+      'Test request for NFR update.',
+      { geminiApiKey: 'test-key', geminiModel: 'gemini-3.6-flash' }
+    )
+    const updated = await svcUpdateAnalysis(saved._id, {
+      nonFunctionalRequirements: [
+        {
+          id: 'nfr-1',
+          category: 'Security',
+          description: 'Data encryption at rest',
+          evidence: 'secure',
+          status: 'to-be-confirmed',
+          priority: 'High',
+        },
+      ],
+    })
+    assert.ok(updated)
+    assert.strictEqual(updated.nonFunctionalRequirements.length, 1)
+    assert.strictEqual(updated.nonFunctionalRequirements[0].category, 'Security')
+    assert.strictEqual(updated.nonFunctionalRequirements[0].description, 'Data encryption at rest')
+  })
+
+  it('updateAnalysis updates userStories with relatedRequirementIds', async () => {
+    const saved = await svcCreateAnalysis(
+      'Test request for user story update.',
+      { geminiApiKey: 'test-key', geminiModel: 'gemini-3.6-flash' }
+    )
+    const updated = await svcUpdateAnalysis(saved._id, {
+      userStories: [
+        {
+          id: 'us-1',
+          story: 'As a user, I want to submit a form.',
+          priority: 'High',
+          evidence: 'form',
+          relatedRequirementIds: ['fr-1'],
+        },
+      ],
+    })
+    assert.ok(updated)
+    assert.strictEqual(updated.userStories.length, 1)
+    assert.strictEqual(updated.userStories[0].story, 'As a user, I want to submit a form.')
+    assert.deepStrictEqual(updated.userStories[0].relatedRequirementIds, ['fr-1'])
+  })
+
+  it('updateAnalysis updates acceptanceCriteria with given/when/then', async () => {
+    const saved = await svcCreateAnalysis(
+      'Test request for acceptance criteria update.',
+      { geminiApiKey: 'test-key', geminiModel: 'gemini-3.6-flash' }
+    )
+    const updated = await svcUpdateAnalysis(saved._id, {
+      acceptanceCriteria: [
+        {
+          id: 'ac-1',
+          relatedRequirementId: 'fr-1',
+          given: 'user is on the contact page',
+          when: 'user submits the form',
+          then: 'form data is validated',
+          verificationStatus: 'to-be-confirmed',
+          evidence: 'contact form',
+        },
+      ],
+    })
+    assert.ok(updated)
+    assert.strictEqual(updated.acceptanceCriteria.length, 1)
+    assert.strictEqual(updated.acceptanceCriteria[0].given, 'user is on the contact page')
+    assert.strictEqual(updated.acceptanceCriteria[0].when, 'user submits the form')
+    assert.strictEqual(updated.acceptanceCriteria[0].then, 'form data is validated')
+    assert.strictEqual(updated.acceptanceCriteria[0].verificationStatus, 'to-be-confirmed')
+  })
+
+  it('updateAnalysis updates moscow with structured items', async () => {
+    const saved = await svcCreateAnalysis(
+      'Test request for MoSCoW update.',
+      { geminiApiKey: 'test-key', geminiModel: 'gemini-3.6-flash' }
+    )
+    const updated = await svcUpdateAnalysis(saved._id, {
+      moscow: {
+        must: [
+          {
+            id: 'M-1',
+            requirementId: 'fr-1',
+            requirement: 'Contact form',
+            category: 'Must have',
+            reason: 'Explicitly requested by client',
+          },
+        ],
+        should: [],
+        could: [],
+        wont: [],
+      },
+    })
+    assert.ok(updated)
+    assert.strictEqual(updated.moscow.must.length, 1)
+    assert.strictEqual(updated.moscow.must[0].category, 'Must have')
+    assert.strictEqual(updated.moscow.must[0].reason, 'Explicitly requested by client')
+  })
+
+  it('updateAnalysis updates risksAndClarifications with impact/likelihood', async () => {
+    const saved = await svcCreateAnalysis(
+      'Test request for risks update.',
+      { geminiApiKey: 'test-key', geminiModel: 'gemini-3.6-flash' }
+    )
+    const updated = await svcUpdateAnalysis(saved._id, {
+      risksAndClarifications: [
+        {
+          id: 'rc-1',
+          type: 'risk',
+          description: 'Timeline uncertainty',
+          impact: 'High',
+          likelihood: 'Medium',
+          evidence: 'ASAP',
+          question: 'What is the expected delivery date?',
+          status: 'to-be-confirmed',
+        },
+      ],
+    })
+    assert.ok(updated)
+    assert.strictEqual(updated.risksAndClarifications.length, 1)
+    assert.strictEqual(updated.risksAndClarifications[0].impact, 'High')
+    assert.strictEqual(updated.risksAndClarifications[0].likelihood, 'Medium')
+  })
+
+  it('updateAnalysis updates briefSections', async () => {
+    const saved = await svcCreateAnalysis(
+      'Test request for brief sections update.',
+      { geminiApiKey: 'test-key', geminiModel: 'gemini-3.6-flash' }
+    )
+    const updated = await svcUpdateAnalysis(saved._id, {
+      briefSections: [
+        { id: 's1', title: 'Project Overview', content: 'Updated overview.' },
+        { id: 's2', title: 'Confirmed Scope', content: 'To be confirmed.' },
+      ],
+    })
+    assert.ok(updated)
+    assert.strictEqual(updated.briefSections.length, 2)
+    assert.strictEqual(updated.briefSections[0].content, 'Updated overview.')
+  })
+
+  it('updateAnalysis saves one section without overwriting others', async () => {
+    const saved = await svcCreateAnalysis(
+      'Test request for independent section updates.',
+      { geminiApiKey: 'test-key', geminiModel: 'gemini-3.6-flash' }
+    )
+
+    // Update functional requirements first
+    await svcUpdateAnalysis(saved._id, {
+      functionalRequirements: [
+        { id: 'fr-1', requirement: 'Updated FR', priority: 'High', evidence: 'form', status: 'confirmed' },
+      ],
+    })
+
+    // Then update risks independently
+    const updated = await svcUpdateAnalysis(saved._id, {
+      risksAndClarifications: [
+        { id: 'rc-1', type: 'risk', description: 'Test risk', impact: 'Low', likelihood: 'Low', evidence: 'test', status: 'to-be-confirmed' },
+      ],
+    })
+
+    assert.ok(updated)
+    // Functional requirements should still be there
+    assert.strictEqual(updated.functionalRequirements.length, 1)
+    assert.strictEqual(updated.functionalRequirements[0].requirement, 'Updated FR')
+    // Risks should be updated
+    assert.strictEqual(updated.risksAndClarifications.length, 1)
+    assert.strictEqual(updated.risksAndClarifications[0].description, 'Test risk')
+  })
+
+  it('updateAnalysis preserves questionsInitialized when updating other sections', async () => {
+    const saved = await svcCreateAnalysis(
+      'Test request for questionsInitialized preservation.',
+      { geminiApiKey: 'test-key', geminiModel: 'gemini-3.6-flash' }
+    )
+    assert.strictEqual(saved.questionsInitialized, false)
+
+    // Update only functionalRequirements - questionsInitialized should stay false
+    await svcUpdateAnalysis(saved._id, {
+      functionalRequirements: [
+        { id: 'fr-1', requirement: 'Test', priority: 'Medium', evidence: 'test', status: 'to-be-confirmed' },
+      ],
+    })
+    const updated = await getAnalysisById(saved._id)
+    assert.strictEqual(updated.questionsInitialized, false)
+
+    // Now update questions - questionsInitialized should become true
+    await svcUpdateAnalysis(saved._id, {
+      questions: [{ id: 'q-1', question: 'New?', priority: 'High' }],
+    })
+    const updated2 = await getAnalysisById(saved._id)
+    assert.strictEqual(updated2.questionsInitialized, true)
+  })
 })

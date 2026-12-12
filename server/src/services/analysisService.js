@@ -1,56 +1,69 @@
 /**
  * Analysis service.
  *
- * Contains the deterministic analysis logic (ported from the frontend mock
- * generator) and all database operations for analyses.
- *
- * The analysis logic is kept separate from controllers so a real AI provider
- * can be swapped in later without touching the route layer.
+ * Orchestrates analysis creation: delegates AI analysis to GeminiService,
+ * then persists the result to MongoDB. All database operations for analyses
+ * live here. The deterministic demo logic has been replaced by a real Gemini
+ * integration; the previous keyword-based `analyzeRequest` is retained below
+ * only as a reference implementation and is no longer invoked.
  */
 
 import Analysis from '../models/Analysis.js'
+import { GeminiService } from './geminiService.js'
 
-const splitSentences = (text) => {
-  return text
-    .split(/[.!?]+/)
-    .map((s) => s.trim())
-    .filter(Boolean)
+// Gemini service is lazily initialised on first use so the server can start
+// even if GEMINI_API_KEY is not yet configured (it will fail at request time
+// with a clear error instead of crashing startup).
+let geminiService = null
+
+const getGeminiService = ({ geminiApiKey, geminiModel }) => {
+  if (!geminiService) {
+    geminiService = new GeminiService({ apiKey: geminiApiKey, model: geminiModel })
+  }
+  return geminiService
 }
-
-const evidenceQuote = (text, lower, snippet) => {
-  const idx = lower.indexOf(snippet.toLowerCase())
-  if (idx === -1) return snippet
-  const start = Math.max(0, idx - 20)
-  const end = Math.min(text.length, idx + snippet.length + 20)
-  return text.slice(start, end).trim()
-}
-
-const FUNCTIONAL_KEYWORDS = [
-  'form', 'login', 'sign up', 'register', 'contact', 'search', 'filter',
-  'payment', 'checkout', 'upload', 'download', 'profile', 'dashboard',
-  'notify', 'email', 'message', 'chat', 'book', 'schedule', 'calendar',
-  'report', 'export', 'import', 'sync', 'share', 'print', 'save', 'delete',
-  'create', 'edit', 'update', 'view', 'display', 'show', 'list',
-]
-
-const NF_KEYWORDS = [
-  'fast', 'quick', 'asap', 'soon', 'secure', 'private', 'responsive',
-  'mobile', 'modern', 'professional', 'scalable', 'reliable', 'accessible',
-  'performance', 'usability', 'compatible',
-]
 
 /**
- * Run deterministic analysis on a project request.
- * Returns a plain JS object matching the Analysis document shape (without _id).
- * Clearly marked as demo so no AI is claimed.
+ * For testing only: replace the internal Gemini service with a mock.
  */
-export const analyzeRequest = (requestText) => {
+export const _setGeminiServiceForTesting = (mockService) => {
+  geminiService = mockService
+}
+
+/**
+ * Legacy deterministic analysis (reference only — not used).
+ * Kept on disk so the previous implementation can be reviewed or restored.
+ */
+export const analyzeRequestDemo = (requestText) => {
   const text = requestText || ''
   const lower = text.toLowerCase()
+  const splitSentences = (t) =>
+    t.split(/[.!?]+/).map((s) => s.trim()).filter(Boolean)
   const sentences = splitSentences(text)
 
   const summary =
     text.length > 200 ? `${text.slice(0, 200)}…` : text || 'No request text provided.'
+
+  const FUNCTIONAL_KEYWORDS = [
+    'form', 'login', 'sign up', 'register', 'contact', 'search', 'filter',
+    'payment', 'checkout', 'upload', 'download', 'profile', 'dashboard',
+    'notify', 'email', 'message', 'chat', 'book', 'schedule', 'calendar',
+    'report', 'export', 'import', 'sync', 'share', 'print', 'save', 'delete',
+    'create', 'edit', 'update', 'view', 'display', 'show', 'list',
+  ]
+  const NF_KEYWORDS = [
+    'fast', 'quick', 'asap', 'soon', 'secure', 'private', 'responsive',
+    'mobile', 'modern', 'professional', 'scalable', 'reliable', 'accessible',
+    'performance', 'usability', 'compatible',
+  ]
+
+  const evidenceQuote = (t, l, snippet) => {
+    const idx = l.indexOf(snippet.toLowerCase())
+    if (idx === -1) return snippet
+    const start = Math.max(0, idx - 20)
+    const end = Math.min(t.length, idx + snippet.length + 20)
+    return t.slice(start, end).trim()
+  }
 
   const functionalRequirements = sentences
     .filter((s) => FUNCTIONAL_KEYWORDS.some((k) => s.toLowerCase().includes(k)))
@@ -127,11 +140,7 @@ export const analyzeRequest = (requestText) => {
   ]
 
   const briefSections = [
-    {
-      id: 's1',
-      title: 'Project Overview',
-      content: summary,
-    },
+    { id: 's1', title: 'Project Overview', content: summary },
     {
       id: 's2',
       title: 'Confirmed Scope',
@@ -193,10 +202,17 @@ export const analyzeRequest = (requestText) => {
 }
 
 /**
- * Create a new analysis: run analysis + persist to MongoDB.
+ * Create a new analysis: analyse via Gemini + persist to MongoDB.
+ *
+ * @param {string} projectRequest - Raw client requirement text.
+ * @param {{ geminiApiKey: string, geminiModel: string }} geminiConfig - Gemini configuration.
+ * @returns {Promise<Object>} The saved analysis document (plain JS object).
  */
-export const createAnalysis = async (projectRequest) => {
-  const analysisData = analyzeRequest(projectRequest)
+export const createAnalysis = async (projectRequest, geminiConfig) => {
+  const service = getGeminiService(geminiConfig)
+
+  const analysisData = await service.analyzeRequest(projectRequest)
+
   const analysis = new Analysis({
     ...analysisData,
     id: `analysis-${Date.now()}`,

@@ -60,6 +60,9 @@ export default function NewAnalysis() {
       return;
     }
 
+    // Prevent duplicate submissions while one is already in flight.
+    if (isSubmitting) return;
+
     setIsSubmitting(true);
 
     try {
@@ -374,7 +377,7 @@ export default function NewAnalysis() {
                 Analysis records are stored in <strong>MongoDB</strong> via the backend API
               </li>
               <li>
-                Analysis generation currently uses deterministic demo logic (<code>_demo: true</code>), not a live AI model
+                Analysis generation uses Google Gemini via the backend API (not deterministic demo logic)
               </li>
               <li>Saved analyses can be viewed or deleted from History</li>
             </ul>

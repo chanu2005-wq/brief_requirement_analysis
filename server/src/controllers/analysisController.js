@@ -14,7 +14,11 @@ import {
 export const createAnalysis = async (req, res, next) => {
   try {
     const { projectRequest } = req.body
-    const analysis = await svcCreateAnalysis(projectRequest)
+    const config = req.app.locals.config
+    const analysis = await svcCreateAnalysis(projectRequest, {
+      geminiApiKey: config.geminiApiKey,
+      geminiModel: config.geminiModel,
+    })
     res.status(201).json({
       success: true,
       message: 'Analysis created successfully',

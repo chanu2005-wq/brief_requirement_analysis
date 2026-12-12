@@ -11,6 +11,7 @@ const DEFAULT_DEV_ORIGINS = [
   'http://localhost:5174',
   'http://localhost:5175',
 ]
+const DEFAULT_GEMINI_MODEL = 'gemini-3.6-flash'
 
 const isNonEmpty = (value) => typeof value === 'string' && value.trim() !== ''
 
@@ -45,7 +46,8 @@ const isValidUrl = (value) => {
  * problem so a misconfigured deployment fails immediately and clearly.
  *
  * @returns {{ nodeEnv: string, isProduction: boolean, port: number,
- *   corsOrigins: string[], mongoUri: string }}
+ *   corsOrigins: string[], mongoUri: string, geminiApiKey: string,
+ *   geminiModel: string }}
  */
 export const loadConfig = (env = process.env) => {
   const errors = []
@@ -98,6 +100,18 @@ export const loadConfig = (env = process.env) => {
     }
   }
 
+  // Gemini configuration. The API key is required so the backend can call
+  // the real Gemini model. The model has a safe default.
+  const geminiApiKey = isNonEmpty(env.GEMINI_API_KEY) ? env.GEMINI_API_KEY.trim() : ''
+  if (!geminiApiKey) {
+    errors.push(
+      'GEMINI_API_KEY is required. Set it to your Google Gemini API key.'
+    )
+  }
+  const geminiModel = isNonEmpty(env.GEMINI_MODEL)
+    ? env.GEMINI_MODEL.trim()
+    : DEFAULT_GEMINI_MODEL
+
   if (errors.length > 0) {
     const err = new Error(
       `Invalid environment configuration:\n- ${errors.join('\n- ')}`
@@ -106,7 +120,15 @@ export const loadConfig = (env = process.env) => {
     throw err
   }
 
-  return { nodeEnv, isProduction, port, corsOrigins, mongoUri }
+  return {
+    nodeEnv,
+    isProduction,
+    port,
+    corsOrigins,
+    mongoUri,
+    geminiApiKey,
+    geminiModel,
+  }
 }
 
 const isLocalDevOrigin = (origin, isProduction) =>

@@ -122,7 +122,7 @@ export default function Loading() {
         </div>
 
         <p className="text-xs text-muted dark:text-slate-500 font-mono mb-8">
-          Analysing request via backend deterministic demo logic (_demo: true)…
+          Analysing request via Google Gemini on the backend…
         </p>
 
         <Link

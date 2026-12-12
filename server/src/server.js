@@ -39,6 +39,10 @@ const app = express()
 app.set('trust proxy', 1)
 app.disable('x-powered-by')
 
+// Expose validated config to route handlers (e.g. Gemini API key/model) without
+// logging values. Accessible via req.app.locals.config.
+app.locals.config = config
+
 app.use(helmet())
 app.use(cors(buildCorsOptions(config)))
 
